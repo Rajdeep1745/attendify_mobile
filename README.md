@@ -1,58 +1,39 @@
 # Attendify — Flutter app
 
-Flutter client for the [website's shared Express/PostgreSQL backend](../attendance-app-cu/README.md). Read [handover.md](handover.md) for architecture and deferred work.
+Attendify is the student and teacher Android client for the [shared Express/PostgreSQL backend](../attendance-app-cu/README.md). Administrators create accounts through the website; signup in the app is closed. The app reads programme, semester, subject, enrollment, attendance, and profile data from the backend.
 
-## Current behavior
+For copyable setup, run, debug APK, and release APK commands, see [COMMANDS.md](docs/COMMANDS.md). [handover.md](docs/handover.md) records architecture details and deferred work.
 
-- Signup is closed. Only administrators issue accounts through the website.
-- Attendance is manual and daily: one record per subject/date. Recognition entry points are hidden; its implementation/issues remain preserved and deferred.
-- Programme, semester, subject and enrollment data come from the backend/database. The old curriculum asset is no longer bundled or read.
-- New accounts use the initial password 12345678 and can sign in immediately. Password changes are optional and keep existing sessions signed in.
-- Teacher tabs: Home, Attendance, Subjects, Profile. Tapping an assigned subject opens its enrolled student list. The Home cards show total students, classes held, and today's present and absent counts. Student tabs: Home, Attendance, Reports, Profile.
-- Students and teachers can upload profile photos and edit their required Institution field. Profile's info button shows aligned developer contact cards; Report a bug and Request a feature each open one email addressed to both developers. Only teachers edit default thresholds. Student reports use configured DB targets and distinguish overall from selected-subject attendance.
-- Manual attendance shows the roster without summary counters. Saving reloads the saved day and refreshes the teacher dashboard and Attendance tab. Active loading and saving states use the shared branded loading view for at least one second.
+## What the app does
 
-## Setup
+- Teachers have Home, Attendance, Subjects, and Profile tabs. They can open assigned subjects, view enrolled students, record daily attendance, upload a profile photo, and update their institution and thresholds.
+- Students have Home, Attendance, Reports, and Profile tabs. They can view attendance history and reports, upload a profile photo, and update their institution.
+- Administrators issue accounts. New users sign in with the administrator-provided initial password and may change it through Profile.
+- Attendance is manual and saved to the shared backend. The app has no offline attendance queue. Camera recognition entry points are hidden; the retained implementation is deferred.
+- Profile includes developer contact information and email actions for bug reports and feature requests.
 
-Use Flutter with Dart compatible with pubspec's `^3.11.5`. Start the sibling API/database, then:
+## Requirements and setup
 
-Copy [.env.example](.env.example) to .env for a new checkout, then set API_BASE_URL to the reachable backend address. For a physical phone, use the server LAN address or private DNS name. Android debug builds permit HTTP for LAN testing. Release builds do not enable cleartext HTTP, so configure HTTPS before distributing one. Gradle does not reject an HTTP URL at build time. Then run:
+Install Flutter with a Dart version compatible with `pubspec.yaml` (`^3.11.5`), the Android SDK and build tools, and a connected Android device or emulator. Start the sibling backend and database before running the app.
 
-```powershell
-flutter pub get
-flutter devices
-flutter run
-```
+Copy [.env.example](.env.example) to a local `.env` and set `API_BASE_URL` to an HTTP or HTTPS API address reachable from the device. Include `/api` and omit a trailing slash. A physical phone needs a reachable LAN address or DNS name; `localhost` on the phone points to the phone. The Android emulator can usually reach the host through `10.0.2.2`. The `.env` file is bundled into the app, so keep backend secrets on the server and rebuild after changing the URL.
 
-`API_BASE_URL` includes `/api` without a trailing slash. It is read from the bundled .env by flutter_dotenv before runApp; restart the app after changing it. No extra command-line flags are required. A physical phone needs a reachable computer LAN address; Android emulator usually uses 10.0.2.2. Phone localhost refers to the phone. Supply HTTPS for production and keep backend secrets off the client.
+Use the **Run the app** section of [COMMANDS.md](docs/COMMANDS.md) to install dependencies and launch the app. Debug builds do not need production signing credentials. Authorized developers need the existing private release keystore and application ID configuration only for production APKs.
 
-The website serves a manually maintained APK at `public/apk/Attendify.apk`. The current file matches the local release artifact. Later updates must keep the same application ID and signing key. Installing a sideloaded APK may still show an Android or browser warning.
+## Sessions and updates
 
-The loading logo is packaged as `assets/attendify_loading_logo.png`. Install the newly built APK after asset changes; hot reload alone does not replace an older installed asset bundle.
+The app stores its authentication token, user details, and preferences in SharedPreferences. It keeps a cached session during temporary network outages and clears it on logout or when the server rejects the token. It does not currently use a local database or secure-storage plugin. Attendance and profile changes still require the backend.
 
-The app has no offline attendance queue. Cached sessions survive a temporary outage, but attendance/API calls still require network. Active JSON calls time out after 30 seconds; profile photo uploads after 60 seconds. Authentication failures clear the session and return to login.
+The website download button serves the highest-build versioned APK in its `public/apk` folder, falling back to the legacy `Attendify.apk` when no versioned APK exists. The release script can copy a verified APK into that folder with `-CopyToWebsite`. Android can install a newer release APK over an existing installation when the application ID and signing certificate remain the same and the version code increases. The release application ID is `com.attendify.mobile`; keep the existing release keystore backed up and unchanged. See [COMMANDS.md](docs/COMMANDS.md) for the release process and update checks.
 
-## Manual workflow
+## Project map
 
-1. Receive your account and initial password from the administrator.
-2. Sign in with the administrator-provided password; change it through Profile if desired.
-3. Teachers select an assigned DB subject and open Manual Attendance; existing records for today are loaded before editing.
-4. Submit an explicit present/absent value for every enrolled student. The date stays fixed while editing; the backend commits records and aggregates transactionally.
-5. Students view their attendance, subject history and reports. Matching programme/semester changes re-enroll students, by the chosen policy.
+- `lib/main.dart` initializes the app, loads `.env`, and sets up navigation.
+- `lib/core/` contains configuration such as the API base URL.
+- `lib/services/` handles authentication and backend requests.
+- `lib/models/` normalizes backend data.
+- `lib/screens/` contains student and teacher flows.
+- `lib/widgets/` contains shared UI elements.
+- `android/` contains Android identity, signing, and manifest configuration.
 
-## Checks
-
-```powershell
-flutter analyze --no-pub
-flutter test --no-pub
-```
-
-No new test code was added, as requested. Existing [widget_test.dart](test/widget_test.dart) covers splash-to-login only; run existing checks without implying broader coverage. No physical mobile device was connected during this update. Camera/recognition behavior is deferred.
-
-## Android identity
-
-Keep the release application ID and signing key stable for future updates. Store the signing key privately and back it up. The current release artifact is also copied manually to the website's fixed download path. Java/Kotlin target is 17; AGP 8.11.1, Kotlin 2.2.20, Gradle 9.1.0. The CameraX override is retained because recognition is out of scope. iOS gallery purpose text is configured for profile photos; camera recognition permission/device validation remains deferred.
-
-## Code map
-
-`lib/main.dart` handles app startup/navigation and session expiry; `core/constants.dart` defines configurable API origin; `services/` contains API/auth/profile/attendance/subject access; `models/` normalizes subject/tree data; `screens/` contains teacher/student shells, manual attendance, profile/password and retained inactive recognition screens. `docs/archive/curriculum.json` is a historical unbundled file, never an academic source of truth. Platform scaffolds do not establish full camera support on every target.
+The app uses Java/Kotlin target 17, Android Gradle Plugin 8.11.1, Kotlin 2.2.20, and Gradle 9.1.0. The CameraX override remains for the deferred recognition implementation. Platform scaffolds do not establish complete camera support on every target.

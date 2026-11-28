@@ -1,6 +1,9 @@
-# Copy to key.properties and supply your own release keystore details.
-storeFile=/absolute/path/to/release-keystore.jks
+# Copy to key.properties. Paths are relative to android/ unless absolute.
+# Keep the keystore outside Git; android/app/attendify-release.jks is one local option.
+storeFile=app/attendify-release.jks
 storePassword=replace-locally
 keyAlias=replace-locally
 keyPassword=replace-locally
-# Also set ATTENDIFY_APPLICATION_ID in your private Gradle properties.
+# Set ATTENDIFY_APPLICATION_ID=com.attendify.mobile in private Gradle properties.
+# CI can supply ATTENDIFY_STORE_FILE, ATTENDIFY_STORE_PASSWORD,
+# ATTENDIFY_KEY_ALIAS, and ATTENDIFY_KEY_PASSWORD as environment variables.

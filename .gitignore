@@ -46,8 +46,12 @@ app.*.map.json
 
 # Private Android release signing
 android/key.properties
+android/key.properties.*
+!android/key.properties.example
 *.jks
 *.keystore
+*.p12
+*.pfx
 
 # Local Flutter compile-time environment (example is tracked)
 .env

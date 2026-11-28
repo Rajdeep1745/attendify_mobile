@@ -7,17 +7,27 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val existingReleaseApplicationId = "com.attendify.mobile"
 val releaseApplicationId = providers.gradleProperty("ATTENDIFY_APPLICATION_ID").orNull
 val signingProperties = Properties()
 val signingFile = rootProject.file("key.properties")
 if (signingFile.exists()) signingFile.inputStream().use { signingProperties.load(it) }
+fun signingValue(property: String, environment: String): String? =
+    providers.environmentVariable(environment).orNull ?: signingProperties.getProperty(property)
+
+val releaseStoreFile = signingValue("storeFile", "ATTENDIFY_STORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "ATTENDIFY_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "ATTENDIFY_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "ATTENDIFY_KEY_PASSWORD")
 val releaseSigningReady = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
-    .all { !signingProperties.getProperty(it).isNullOrBlank() }
-val configuredApiUrl = rootProject.file("../.env").takeIf { it.exists() }
-    ?.readLines()
-    ?.firstOrNull { it.trimStart().startsWith("API_BASE_URL=") }
-    ?.substringAfter('=')
-    ?.trim()
+    .all { property ->
+        when (property) {
+            "storeFile" -> releaseStoreFile
+            "storePassword" -> releaseStorePassword
+            "keyAlias" -> releaseKeyAlias
+            else -> releaseKeyPassword
+        }?.isNotBlank() == true
+    }
 
 android {
     namespace = "com.example.attendance_app"
@@ -47,10 +57,10 @@ android {
     signingConfigs {
         if (releaseSigningReady) {
             create("release") {
-                storeFile = rootProject.file(signingProperties.getProperty("storeFile"))
-                storePassword = signingProperties.getProperty("storePassword")
-                keyAlias = signingProperties.getProperty("keyAlias")
-                keyPassword = signingProperties.getProperty("keyPassword")
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -69,9 +79,11 @@ flutter {
 // Development builds remain usable; distribution must never silently use debug signing.
 tasks.matching { it.name in listOf("validateSigningRelease", "packageRelease", "bundleRelease") }.configureEach {
     doFirst {
-        check(!releaseApplicationId.isNullOrBlank() && releaseApplicationId != "com.example.attendance_app") {
-            "Set ATTENDIFY_APPLICATION_ID in your private Gradle properties before releasing."
+        check(releaseApplicationId == existingReleaseApplicationId) {
+            "Set ATTENDIFY_APPLICATION_ID=$existingReleaseApplicationId for release builds."
         }
-        check(releaseSigningReady) { "Configure android/key.properties with your release signing key." }
+        check(releaseSigningReady && rootProject.file(releaseStoreFile ?: "").isFile) {
+            "Configure a valid release keystore and credentials in android/key.properties or ATTENDIFY_* environment variables."
+        }
     }
 }

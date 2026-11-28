@@ -2,7 +2,7 @@
 
 ## Network/security update (2026-11-28)
 
-Android debug builds allow HTTP for testing on the college LAN. The release manifest does not enable cleartext HTTP, so use HTTPS for distribution. Gradle does not currently validate the `API_BASE_URL` scheme; it can build a release APK whose API calls fail on Android if the bundled URL is HTTP. Release builds do require a configured application ID and signing key. New backend imports continue to use the shared initial password `12345678`. Students and teachers can upload profile photos from the mobile Profile tab. Selecting a teacher subject opens its enrolled student list; the teacher dashboard shows total students, classes held, and today's present and absent counts in that order.
+Android debug and release builds allow HTTP or HTTPS API URLs reachable from the device. Release builds require a configured application ID and signing key. New backend imports continue to use the shared initial password `12345678`. Students and teachers can upload profile photos from the mobile Profile tab. Selecting a teacher subject opens its enrolled student list; the teacher dashboard shows total students, classes held, and today's present and absent counts in that order.
 
 Manual attendance has no present/absent/total counters. Saving reloads that day's server records, closes the page, and refreshes teacher Home and Attendance; active loading and saving use `AppLoadingView` with the Attendify logo. Profile has an editable required Institution field. Its info button shows aligned developer contacts and separate bug-report and feature-request `mailto` actions, each addressed to both developers through `url_launcher`. Photo upload reads the saved avatar back from `/users/me`; the backend must be redeployed for student uploads to work on the VM. Existing database rows with blank institution need their real institution supplied when their profile is next saved; no value was invented for them.
 
@@ -14,7 +14,7 @@ Active loading flows now remain visible for at least one second. The loading log
 
 The app uses the sibling [Express/PostgreSQL backend](../attendance-app-cu/handover.md). Public signup is closed; only admin-issued accounts can log in. Attendance is manual and daily, one subject/date record. Programme/semester metadata comes from database responses. Matching academic changes re-enroll students, including previous admin removals. Face-recognition screens/services are retained but hidden; their known limitations are listed below.
 
-No new test code was requested. Follow the global opt-in policy in C:/Users/Dell/.codex/test.md; do not add tests without an explicit yes. Existing checks and manual verification are permitted. Read [README.md](README.md) for setup/release instructions and check git status before editing.
+No new test code was requested. Follow the global opt-in policy in C:/Users/Dell/.codex/test.md; do not add tests without an explicit yes. Existing checks and manual verification are permitted. Read [README.md](../README.md) for app setup and [COMMANDS.md](COMMANDS.md) for run/build commands, and check git status before editing.
 
 ## Architecture
 
@@ -123,9 +123,9 @@ Home no longer opens camera. The old camera→preview→result flow is retained.
 
 ## Configuration and release
 
-Set API_BASE_URL=http://<reachable-host>:5000/api in .env for a LAN test device; use HTTPS for regular distribution. Physical phone localhost means the phone; emulator can use 10.0.2.2. There are no client DB/admin secrets. Its ignored .env is bundled as an asset and loaded by flutter_dotenv before runApp. Use plain flutter run; keep backend secrets on the server. The API uses unrestricted CORS responses for Flutter web previews; native clients normally send no browser Origin header.
+Set API_BASE_URL=http://<reachable-host>:5000/api in .env for a LAN device, or use a reachable HTTPS URL. Physical phone localhost means the phone; emulator can use 10.0.2.2. There are no client DB/admin secrets. Its ignored .env is bundled as an asset and loaded by flutter_dotenv before runApp. Use plain flutter run; keep backend secrets on the server. The API uses unrestricted CORS responses for Flutter web previews; native clients normally send no browser Origin header.
 
-Android debug builds keep the existing sample identity. Release identity and signing are configured privately; keep both stable for future updates. Key files are ignored. Java/Kotlin 17, AGP 8.11.1, Kotlin 2.2.20 and Gradle 9.1.0 remain unchanged. The website's `public/apk/Attendify.apk` is maintained manually under that fixed filename. The current local `.env` uses an HTTP API URL, so the release APK's network access on Android remains unverified and may fail because cleartext traffic is disallowed.
+Android debug builds keep the existing sample identity. Release identity and signing are configured privately; keep both stable for future updates. Key files are ignored. Java/Kotlin 17, AGP 8.11.1, Kotlin 2.2.20 and Gradle 9.1.0 remain unchanged. The website's `public/apk/Attendify.apk` is maintained manually under that fixed filename. The release manifest permits HTTP API traffic; device reachability still needs validation.
 
 iOS gallery usage text is present for profile photos. Camera permission/platform recognition validation remains deferred. A local Android release APK exists and matches the website download artifact; authenticated photo and attendance flows still need acceptance on a device connected to the deployed VM.
 
