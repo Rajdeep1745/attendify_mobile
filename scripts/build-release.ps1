@@ -30,16 +30,22 @@ function Get-ApkMetadata {
     param([string]$ApkPath, [string]$Aapt, [string]$ApkSigner)
 
     $ErrorActionPreference = 'Continue'
+
     $badging = & $Aapt dump badging $ApkPath 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Could not inspect APK: $ApkPath" }
-    $package = $badging | Select-String "^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'" | Select-Object -First 1
+
+    $package = $badging |
+        Select-String "^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'" |
+        Select-Object -First 1
     if (-not $package) { throw "Could not read package and version from $ApkPath" }
 
     $signature = & $ApkSigner verify --print-certs $ApkPath 2>&1
     if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed: $ApkPath" }
-    $certificate = $signature | Select-String 'Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]+)' | Select-Object -First 1
+
+    $certificate = $signature |
+        Select-String '^(?:Signer #1|V[0-9]+ Signer:) certificate SHA-256 digest: ([0-9a-fA-F]{64})\s*$' |
+        Select-Object -First 1
     if (-not $certificate) { throw "Could not read signing certificate from $ApkPath" }
-    $ErrorActionPreference = 'Stop'
 
     return [pscustomobject]@{
         Id = $package.Matches[0].Groups[1].Value

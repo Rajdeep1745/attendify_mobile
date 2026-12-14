@@ -80,7 +80,7 @@ flutter {
 tasks.matching { it.name in listOf("validateSigningRelease", "packageRelease", "bundleRelease") }.configureEach {
     doFirst {
         check(releaseApplicationId == existingReleaseApplicationId) {
-            "Set ATTENDIFY_APPLICATION_ID=$existingReleaseApplicationId for release builds."
+            "Set ATTENDIFY_APPLICATION_ID=com.attendify.mobile for release builds."
         }
         check(releaseSigningReady && rootProject.file(releaseStoreFile ?: "").isFile) {
             "Configure a valid release keystore and credentials in android/key.properties or ATTENDIFY_* environment variables."
