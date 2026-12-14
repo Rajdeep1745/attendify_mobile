@@ -37,3 +37,15 @@ The website download button serves the highest-build versioned APK in its `publi
 - `android/` contains Android identity, signing, and manifest configuration.
 
 The app uses Java/Kotlin target 17, Android Gradle Plugin 8.11.1, Kotlin 2.2.20, and Gradle 9.1.0. The CameraX override remains for the deferred recognition implementation. Platform scaffolds do not establish complete camera support on every target.
+
+## Semester progression
+
+Batches are assigned by the backend using programme and starting year; existing batch membership stays stable through semester upgrades. Cohort corrections, semester cycle selection, multiple teaching assistant assignments and upgrades are managed in the website admin console. The app consumes the same backend permissions: primary teachers and teaching assistants see subjects from the chosen even/odd cycle. Subjects and student status refresh when the app resumes.
+
+After the final upgrade, students are marked **Passed**. Home and Reports display archived attendance totals per subject with a semester filter. Dated attendance remains during ordinary upgrades. It is deleted only after students pass, with semester totals preserved. Profile and sign-in remain available to passed students. Deploy the backend with the current migrations before distributing this client. Multiple assistants receive subject access through the existing teacher APIs; no mobile administration screens are required.
+
+Run `flutter analyze` and `flutter test test/semester_history_test.dart` to check the history screen, filtering and error recovery. The complete suite also includes the existing splash-screen test.
+
+Teachers can select a past date on the manual attendance screen to create or edit that class's marks. The selected date loads existing attendance and is sent with the save request. Student department and institution are managed by backend environment settings and displayed read-only in the profile.
+
+Attendance date pickers show markers on dates with recorded classes, including zero-percent attendance. The same picker is used for marking/editing attendance and looking back through attendance. Teaching assistants use the same assigned-subject APIs and permissions as primary teachers. APK updates are managed manually by the project owner.

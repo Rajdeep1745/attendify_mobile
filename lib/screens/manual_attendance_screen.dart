@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/attendance_service.dart';
 import '../widgets/app_loading_view.dart';
+import '../widgets/recorded_class_date_picker.dart';
 
 class ManualAttendanceScreen extends StatefulWidget {
   final String subjectId;
@@ -21,13 +22,16 @@ class ManualAttendanceScreen extends StatefulWidget {
 
 class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   List students = [];
-  final date = DateTime.now().toIso8601String().split("T").first;
+  DateTime selectedDate = DateTime.now();
+  String get date => classDateKey(selectedDate);
 
   Map<String, bool> attendanceMap = {};
 
   bool isLoading = true;
   bool isSubmitting = false;
   String? loadError;
+  Set<String> recordedClassDates = {};
+  String? classDatesError;
 
   @override
   void initState() {
@@ -48,6 +52,15 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
         widget.subjectId,
         date,
       );
+      Set<String> classDates = {};
+      String? datesError;
+      try {
+        classDates = await AttendanceService.getRecordedClassDates(
+          widget.subjectId,
+        );
+      } catch (_) {
+        datesError = 'Recorded class dates could not load.';
+      }
       final existing = {
         for (final row in daily) row['studentId']: row['present'] == true,
       };
@@ -57,6 +70,8 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
 
       setState(() {
         students = data;
+        recordedClassDates = classDates;
+        classDatesError = datesError;
         attendanceMap = {
           for (final student in data)
             student['id'].toString(): existing[student['id']] ?? false,
@@ -72,6 +87,18 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
         loadError = 'Could not load the student roster. Please try again.';
       });
     }
+  }
+
+  Future<void> pickAttendanceDate() async {
+    final picked = await showRecordedClassDatePicker(
+      context: context,
+      initialDate: selectedDate,
+      recordedDates: recordedClassDates,
+      highlightsError: classDatesError,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => selectedDate = picked);
+    await fetchStudents();
   }
 
   Future<void> submitAttendance() async {
@@ -206,6 +233,20 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                     children: [
                       _subjectHeader(),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: isSubmitting || isLoading
+                            ? null
+                            : pickAttendanceDate,
+                        icon: const Icon(Icons.calendar_month_outlined),
+                        label: Text('Attendance date: $date'),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Choose a past date to record or edit that class attendance.',
+                        ),
+                      ),
 
                       const SizedBox(height: 18),
 

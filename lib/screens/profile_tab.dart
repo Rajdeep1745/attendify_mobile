@@ -286,6 +286,7 @@ class _ProfileTabState extends State<ProfileTab> {
               _inputCard(
                 label: "Department",
                 controller: deptController,
+                readOnly: role != 'teacher',
                 icon: Icons.account_balance_outlined,
               ),
 
@@ -294,6 +295,7 @@ class _ProfileTabState extends State<ProfileTab> {
               _inputCard(
                 label: 'Institution',
                 controller: institutionController,
+                readOnly: role != 'teacher',
                 icon: Icons.school_outlined,
               ),
 
@@ -574,6 +576,7 @@ class _ProfileTabState extends State<ProfileTab> {
     required String label,
     required TextEditingController controller,
     required IconData icon,
+    bool readOnly = false,
   }) {
     return Container(
       padding: const EdgeInsets.fromLTRB(15, 12, 15, 8),
@@ -602,6 +605,7 @@ class _ProfileTabState extends State<ProfileTab> {
           Expanded(
             child: TextField(
               controller: controller,
+              readOnly: readOnly,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(
                 labelText: label,

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/subject_model.dart';
 import '../services/attendance_service.dart';
 import '../widgets/app_loading_view.dart';
+import '../widgets/recorded_class_date_picker.dart';
 
 class AttendanceTab extends StatefulWidget {
   final SubjectModel? selectedSubject;
@@ -18,6 +19,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
   DateTime selectedDate = DateTime.now();
 
   bool isLoading = false;
+  Set<String> recordedClassDates = {};
+  String? classDatesError;
 
   List<dynamic> students = [];
   List<dynamic> absentees = [];
@@ -48,6 +51,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
       setState(() {
         students = [];
+        recordedClassDates = {};
+        classDatesError = null;
         stats = {};
         absentees = [];
         isLoading = false;
@@ -86,9 +91,18 @@ class _AttendanceTabState extends State<AttendanceTab> {
         absenteeData = [];
       }
 
+      Set<String> classDates = {};
+      String? datesError;
+      try {
+        classDates = await AttendanceService.getRecordedClassDates(subjectId);
+      } catch (_) {
+        datesError = 'Recorded class dates could not load.';
+      }
       if (!mounted) return;
 
       setState(() {
+        recordedClassDates = classDates;
+        classDatesError = datesError;
         students = dailyData;
         stats = statData;
         absentees = absenteeData;
@@ -100,6 +114,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
       setState(() {
         students = [];
+        recordedClassDates = {};
+        classDatesError = null;
         stats = {};
         absentees = [];
       });
@@ -114,19 +130,11 @@ class _AttendanceTabState extends State<AttendanceTab> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showRecordedClassDatePicker(
       context: context,
       initialDate: selectedDate,
-      firstDate: DateTime(2024),
-      lastDate: DateTime.now(),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-          ),
-          child: child!,
-        );
-      },
+      recordedDates: recordedClassDates,
+      highlightsError: classDatesError,
     );
 
     if (picked == null) {

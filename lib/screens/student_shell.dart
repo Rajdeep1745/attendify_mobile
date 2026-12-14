@@ -1,3 +1,5 @@
+import 'semester_history_tab.dart';
+import '../services/profile_service.dart';
 import 'package:flutter/material.dart';
 import '../widgets/profile_info_button.dart';
 import '../widgets/app_loading_view.dart';
@@ -25,6 +27,7 @@ class _StudentShellState extends State<StudentShell>
   List<SubjectModel> subjects = [];
 
   bool isLoading = true;
+  bool isPassed = false;
 
   final List<String> titles = ["Home", "Attendance", "Reports", "Profile"];
 
@@ -65,6 +68,7 @@ class _StudentShellState extends State<StudentShell>
     }
 
     try {
+      final profile = await ProfileService.getProfile();
       final data = await SubjectService.getSubjects();
       await loadingTimer.wait();
 
@@ -72,6 +76,7 @@ class _StudentShellState extends State<StudentShell>
 
       setState(() {
         subjects = data;
+        isPassed = profile["status"] == "passed";
         isLoading = false;
       });
     } catch (e) {
@@ -162,11 +167,21 @@ class _StudentShellState extends State<StudentShell>
           : IndexedStack(
               index: currentIndex,
               children: [
-                StudentHomeTab(subjects: subjects),
+                isPassed
+                    ? const SemesterHistoryTab()
+                    : StudentHomeTab(subjects: subjects),
 
-                StudentAttendanceTab(subjects: subjects),
+                isPassed
+                    ? const Center(
+                        child: Text(
+                          "Passed: view your semester totals in Reports.",
+                        ),
+                      )
+                    : StudentAttendanceTab(subjects: subjects),
 
-                StudentReportsTab(subjects: subjects),
+                isPassed
+                    ? const SemesterHistoryTab()
+                    : StudentReportsTab(subjects: subjects),
 
                 const ProfileTab(),
               ],

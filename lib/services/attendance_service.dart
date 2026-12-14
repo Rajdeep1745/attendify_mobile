@@ -86,6 +86,14 @@ class AttendanceService {
     throw Exception("Failed");
   }
 
+  static Future<Set<String>> getRecordedClassDates(String subjectId) async {
+    final graph = await getGraph(subjectId);
+    return graph
+        .map((row) => row['date']?.toString() ?? '')
+        .where((value) => RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value))
+        .toSet();
+  }
+
   static Future<List<dynamic>> getFrequentAbsentees(String subjectId) async {
     final token = await _token();
 
