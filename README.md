@@ -9,7 +9,7 @@ For copyable setup, run, debug APK, and release APK commands, see [COMMANDS.md](
 - Teachers have Home, Attendance, Subjects, and Profile tabs. They can open assigned subjects, view enrolled students, record daily attendance, upload a profile photo, and update their institution and thresholds.
 - Students have Home, Attendance, Reports, and Profile tabs. They can view attendance history and reports, upload a profile photo, and update their institution.
 - Administrators issue accounts. New users sign in with the administrator-provided initial password and may change it through Profile.
-- Attendance is manual and saved to the shared backend. The app has no offline attendance queue. Camera recognition entry points are hidden; the retained implementation is deferred.
+- Attendance is manual and saved to the shared backend. Each edit is also stored as a local draft, scoped to the API, teacher, subject, cycle and selected class date. Failed submissions keep their marks and roster for recovery after reopening; only a confirmed server save clears the draft. Reconnect and submit again to retry. Camera recognition entry points are hidden; the retained implementation is deferred.
 - Profile includes developer contact information and email actions for bug reports and feature requests.
 
 ## Requirements and setup
@@ -49,3 +49,5 @@ Run `flutter analyze` and `flutter test test/semester_history_test.dart` to chec
 Teachers can select a past date on the manual attendance screen to create or edit that class's marks. The selected date loads existing attendance and is sent with the save request. Student department and institution are managed by backend environment settings and displayed read-only in the profile.
 
 Attendance date pickers show markers on dates with recorded classes, including zero-percent attendance. The same picker is used for marking/editing attendance and looking back through attendance. Teaching assistants use the same assigned-subject APIs and permissions as primary teachers. APK updates are managed manually by the project owner.
+
+The manual date picker disables dates before the semester start month, and submission checks current semester rules before sending any marks. Earlier-cycle drafts are never applied to a new cohort. Run `flutter test test/manual_attendance_test.dart test/attendance_draft_test.dart` for date-boundary, draft recovery and responsive-layout regression checks.

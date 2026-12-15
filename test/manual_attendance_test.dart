@@ -11,7 +11,10 @@ void main() {
   testWidgets(
     'teachers select a past class date, load its marks and save that date',
     (tester) async {
-      SharedPreferences.setMockInitialValues({'token': 'test-token'});
+      SharedPreferences.setMockInitialValues({
+        'token': 'test-token',
+        'user': jsonEncode({'id': 'teacher-1'}),
+      });
       dotenv.loadFromString(envString: 'API_BASE_URL=http://example.test/api');
       final target = DateTime.now().subtract(const Duration(days: 2));
       final date =
@@ -51,6 +54,12 @@ void main() {
         },
         () => MockClient((request) async {
           requested.add(request.url.toString());
+          if (request.url.path.endsWith('/rules')) {
+            return http.Response(
+              jsonEncode({'revision': 1, 'start_date': '1900-01-01'}),
+              200,
+            );
+          }
           if (request.method == 'POST') {
             saved = jsonDecode(request.body) as Map<String, dynamic>;
             return http.Response('{}', 200);

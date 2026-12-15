@@ -8,6 +8,48 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants.dart';
 
 class AttendanceService {
+  static Future<Map<String, dynamic>> getRules(String subjectId) async {
+    final token = await _token();
+    final response = await ApiClient.get(
+      Uri.parse('$baseUrl/attendance/${Uri.encodeComponent(subjectId)}/rules'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final data = jsonDecode(response.body);
+    if (response.statusCode != 200) {
+      throw Exception(
+        data['error'] ?? 'Unable to check the semester start month.',
+      );
+    }
+    if (data is! Map ||
+        data['revision'] is! int ||
+        (data['start_date'] != null &&
+            DateTime.tryParse(data['start_date'].toString()) == null)) {
+      throw Exception('Invalid semester start-month information.');
+    }
+    return Map<String, dynamic>.from(data);
+  }
+
+  static Future<int> _checkSubmission(
+    String subjectId,
+    String date,
+    int? expectedRevision,
+  ) async {
+    final rules = await getRules(subjectId);
+    if (expectedRevision != null && rules['revision'] != expectedRevision) {
+      throw Exception(
+        'The academic cycle changed. Your draft is kept for its original semester.',
+      );
+    }
+    final startDate = rules['start_date'] as String?;
+    if (startDate == null) {
+      throw Exception('The admin must save the semester start month first.');
+    }
+    if (date.compareTo(startDate) < 0) {
+      throw Exception('Attendance cannot be before $startDate.');
+    }
+    return rules['revision'] as int;
+  }
+
   static Future<String?> _token() async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -130,8 +172,10 @@ class AttendanceService {
   static Future<void> saveOverrides(
     String subjectId,
     String date,
-    List attendance,
-  ) async {
+    List attendance, {
+    int? termRevision,
+  }) async {
+    final revision = await _checkSubmission(subjectId, date, termRevision);
     final token = await _token();
 
     final overrides = attendance.map((student) {
@@ -147,7 +191,11 @@ class AttendanceService {
         "Authorization": "Bearer $token",
         "Content-Type": "application/json",
       },
-      body: jsonEncode({"date": date, "overrides": overrides}),
+      body: jsonEncode({
+        "date": date,
+        "overrides": overrides,
+        "termRevision": revision,
+      }),
     );
 
     if (res.statusCode != 200) {
@@ -159,10 +207,12 @@ class AttendanceService {
     String subjectId,
     List<Map<String, dynamic>> records, {
     String? date,
+    int? termRevision,
   }) async {
     final token = await _token();
 
     final today = date ?? DateTime.now().toIso8601String().split("T").first;
+    final revision = await _checkSubmission(subjectId, today, termRevision);
 
     final res = await ApiClient.post(
       Uri.parse("$baseUrl/attendance/$subjectId/mark"),
@@ -170,7 +220,11 @@ class AttendanceService {
         "Authorization": "Bearer $token",
         "Content-Type": "application/json",
       },
-      body: jsonEncode({"date": today, "attendance": records}),
+      body: jsonEncode({
+        "date": today,
+        "attendance": records,
+        "termRevision": revision,
+      }),
     );
 
     if (res.statusCode != 200) {

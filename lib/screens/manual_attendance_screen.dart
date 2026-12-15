@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:async';
+
+import '../services/attendance_draft_store.dart';
 
 import 'package:flutter/material.dart';
 
@@ -33,6 +36,26 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   Set<String> recordedClassDates = {};
   String? classDatesError;
 
+  AttendanceDraftStore? _drafts;
+  Map<String, dynamic>? _rules;
+  bool _restoredDate = false;
+  bool _hasDraft = false;
+  String? _draftNotice;
+  String? _storageError;
+  int _loadVersion = 0;
+
+  String? get _boundaryError {
+    final start = _rules?['start_date'] as String?;
+    if (start == null) {
+      return 'The admin must save the semester start month before attendance can be submitted.';
+    }
+    if (date.compareTo(start) < 0) return 'Attendance cannot be before $start.';
+    return null;
+  }
+
+  bool get _canEdit =>
+      !isLoading && !isSubmitting && _rules != null && _boundaryError == null;
+
   @override
   void initState() {
     super.initState();
@@ -40,18 +63,51 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }
 
   Future<void> fetchStudents() async {
+    final version = ++_loadVersion;
     final loadingTimer = MinimumLoadingTimer();
     setState(() {
       isLoading = true;
       loadError = null;
     });
-
     try {
-      final data = await AttendanceService.fetchStudents(widget.subjectId);
-      final daily = await AttendanceService.getDailyAttendance(
-        widget.subjectId,
-        date,
+      _drafts ??= await AttendanceDraftStore.forSubject(widget.subjectId);
+      if (!mounted || version != _loadVersion) return;
+      final latest = _drafts!.latest(date: _restoredDate ? date : null);
+      if (!_restoredDate) {
+        _restoredDate = true;
+        if (latest != null) selectedDate = DateTime.parse(latest.date);
+      }
+      Map<String, dynamic> rules;
+      String? notice;
+      try {
+        rules = await AttendanceService.getRules(widget.subjectId);
+      } catch (_) {
+        if (latest == null) rethrow;
+        rules = {'revision': latest.revision, 'start_date': latest.startDate};
+        notice =
+            'Connection unavailable. Your local draft is restored; retry when connected.';
+      }
+      final draft = _drafts!.latest(
+        date: date,
+        revision: rules['revision'] as int,
       );
+      List data;
+      try {
+        data = await AttendanceService.fetchStudents(widget.subjectId);
+      } catch (_) {
+        if (draft == null) rethrow;
+        data = draft.roster;
+        notice = 'Using the locally saved roster. Reconnect before submitting.';
+      }
+      List daily = [];
+      if (draft == null &&
+          rules['start_date'] != null &&
+          date.compareTo(rules['start_date']) >= 0) {
+        daily = await AttendanceService.getDailyAttendance(
+          widget.subjectId,
+          date,
+        );
+      }
       Set<String> classDates = {};
       String? datesError;
       try {
@@ -61,38 +117,85 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
       } catch (_) {
         datesError = 'Recorded class dates could not load.';
       }
-      final existing = {
-        for (final row in daily) row['studentId']: row['present'] == true,
-      };
-
+      if (latest != null && latest.revision != rules['revision']) {
+        notice =
+            'A saved draft belongs to an earlier semester and has not been applied to this cohort.';
+      }
       await loadingTimer.wait();
-      if (!mounted) return;
-
+      if (!mounted || version != _loadVersion) return;
+      final existing = {
+        for (final row in daily)
+          row['studentId'].toString(): row['present'] == true,
+      };
       setState(() {
         students = data;
+        _rules = rules;
+        _hasDraft = draft != null;
+        _draftNotice = notice;
         recordedClassDates = classDates;
         classDatesError = datesError;
         attendanceMap = {
           for (final student in data)
-            student['id'].toString(): existing[student['id']] ?? false,
+            student['id'].toString(): draft != null
+                ? draft.marks[student['id'].toString()] == true
+                : existing[student['id'].toString()] ?? false,
         };
         isLoading = false;
       });
-    } catch (e) {
+    } catch (error) {
       await loadingTimer.wait();
-      if (!mounted) return;
-
+      if (!mounted || version != _loadVersion) return;
       setState(() {
         isLoading = false;
-        loadError = 'Could not load the student roster. Please try again.';
+        loadError =
+            'Could not load attendance. ${error.toString().replaceFirst('Exception: ', '')}';
       });
     }
   }
 
+  Future<AttendanceDraft?> _persistDraft() async {
+    try {
+      final draft = await _drafts!.save(
+        date: date,
+        revision: _rules!['revision'] as int,
+        startDate: _rules!['start_date'] as String?,
+        roster: students,
+        marks: attendanceMap,
+      );
+      if (mounted) {
+        setState(() {
+          _hasDraft = true;
+          _storageError = null;
+        });
+      }
+      return draft;
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _storageError =
+              'Local storage is unavailable. Keep this screen open until attendance is submitted.',
+        );
+      }
+      return null;
+    }
+  }
+
+  void _updateMarks(Map<String, bool> marks) {
+    if (!_canEdit) return;
+    setState(() => attendanceMap = marks);
+    unawaited(_persistDraft());
+  }
+
   Future<void> pickAttendanceDate() async {
+    if (isLoading || isSubmitting) return;
+    final firstDate = DateTime.tryParse(
+      _rules?['start_date']?.toString() ?? '',
+    );
+    if (firstDate == null || firstDate.isAfter(DateTime.now())) return;
     final picked = await showRecordedClassDatePicker(
       context: context,
       initialDate: selectedDate,
+      firstDate: firstDate,
       recordedDates: recordedClassDates,
       highlightsError: classDatesError,
     );
@@ -102,68 +205,54 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }
 
   Future<void> submitAttendance() async {
-    if (isSubmitting) return;
-    final loadingTimer = MinimumLoadingTimer();
-    setState(() {
-      isSubmitting = true;
-    });
-
+    if (!_canEdit || students.isEmpty) return;
+    setState(() => isSubmitting = true);
     try {
-      final records = attendanceMap.entries.map((entry) {
-        return {"student_id": entry.key, "present": entry.value};
-      }).toList();
-
+      final draft = await _persistDraft();
+      final records = students
+          .map(
+            (student) => <String, dynamic>{
+              'student_id': student['id'].toString(),
+              'present': attendanceMap[student['id'].toString()] == true,
+            },
+          )
+          .toList();
       await AttendanceService.markManualAttendance(
         widget.subjectId,
         records,
         date: date,
+        termRevision: _rules!['revision'] as int,
       );
-
-      // Reload the saved day before returning so the next view starts from
-      // server state rather than a stale local attendance map.
-      await fetchStudents();
-      await loadingTimer.wait();
-
+      // Only a successful server acknowledgement may clear a pending draft.
+      if (draft != null) {
+        try {
+          await _drafts!.clear(draft);
+        } catch (_) {
+          if (mounted) {
+            setState(
+              () => _storageError =
+                  'Attendance was submitted, but the local draft could not be cleared.',
+            );
+          }
+        }
+      }
       if (!mounted) return;
-
+      setState(() => _hasDraft = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.green.shade600,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          content: const Row(
-            children: [
-              Icon(Icons.check_circle_rounded, color: Colors.white),
-              SizedBox(width: 10),
-              Text("Attendance submitted successfully"),
-            ],
-          ),
-        ),
+        const SnackBar(content: Text('Attendance submitted successfully')),
       );
-
       Navigator.pop(context, true);
-    } catch (e) {
-      await loadingTimer.wait();
+    } catch (error) {
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.red.shade600,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+          content: Text(
+            '$error Your marks are kept; retry without taking attendance again.',
           ),
-          content: Text("Error submitting attendance: $e"),
         ),
       );
     } finally {
-      if (mounted) {
-        setState(() {
-          isSubmitting = false;
-        });
-      }
+      if (mounted) setState(() => isSubmitting = false);
     }
   }
 
@@ -248,6 +337,14 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
                         ),
                       ),
 
+                      if (_hasDraft)
+                        _notice(
+                          'Draft saved on this device. It will remain until submission succeeds.',
+                        ),
+                      if (_draftNotice != null)
+                        _notice(_draftNotice!, retry: true),
+                      if (_storageError != null) _notice(_storageError!),
+                      if (_boundaryError != null) _notice(_boundaryError!),
                       const SizedBox(height: 18),
 
                       _bulkActions(),
@@ -395,7 +492,7 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }) {
     return InkWell(
       borderRadius: BorderRadius.circular(18),
-      onTap: onTap,
+      onTap: _canEdit ? onTap : null,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
         decoration: BoxDecoration(
@@ -444,21 +541,13 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
     );
   }
 
-  void _markAllPresent() {
-    setState(() {
-      for (final student in students) {
-        attendanceMap[student['id']] = true;
-      }
-    });
-  }
+  void _markAllPresent() => _updateMarks({
+    for (final student in students) student['id'].toString(): true,
+  });
 
-  void _markAllAbsent() {
-    setState(() {
-      for (final student in students) {
-        attendanceMap[student['id']] = false;
-      }
-    });
-  }
+  void _markAllAbsent() => _updateMarks({
+    for (final student in students) student['id'].toString(): false,
+  });
 
   // =========================================================
   // STUDENTS
@@ -476,7 +565,7 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }
 
   Widget _studentCard(dynamic student) {
-    final id = student['id'];
+    final id = student['id'].toString();
 
     final isPresent = attendanceMap[id] ?? false;
 
@@ -489,11 +578,9 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
         : const Color(0xffFFF5F5);
 
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          attendanceMap[id] = !isPresent;
-        });
-      },
+      onTap: _canEdit
+          ? () => _updateMarks({...attendanceMap, id: !isPresent})
+          : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         margin: const EdgeInsets.only(bottom: 10),
@@ -603,6 +690,30 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
     );
   }
 
+  Widget _notice(String text, {bool retry = false}) => Semantics(
+    liveRegion: true,
+    child: Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xffEEEAFE),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(text),
+          if (retry)
+            TextButton(
+              onPressed: isSubmitting ? null : fetchStudents,
+              child: const Text('Retry connection'),
+            ),
+        ],
+      ),
+    ),
+  );
+
   // =========================================================
   // EMPTY
   // =========================================================
@@ -662,7 +773,7 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
         width: double.infinity,
         height: 56,
         child: ElevatedButton(
-          onPressed: isSubmitting ? null : submitAttendance,
+          onPressed: _canEdit && students.isNotEmpty ? submitAttendance : null,
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.deepPurple,
             disabledBackgroundColor: Colors.deepPurple.withValues(alpha: 0.55),
@@ -679,11 +790,15 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
                   children: [
                     Icon(Icons.check_circle_rounded, size: 21),
                     SizedBox(width: 8),
-                    Text(
-                      "Submit Attendance",
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.bold,
+                    Flexible(
+                      child: Text(
+                        "Submit Attendance",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],

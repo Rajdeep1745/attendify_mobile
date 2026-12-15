@@ -8,6 +8,7 @@ Future<DateTime?> showRecordedClassDatePicker({
   required DateTime initialDate,
   required Set<String> recordedDates,
   String? highlightsError,
+  DateTime? firstDate,
 }) {
   return showDialog<DateTime>(
     context: context,
@@ -15,6 +16,7 @@ Future<DateTime?> showRecordedClassDatePicker({
       initialDate: initialDate,
       recordedDates: recordedDates,
       highlightsError: highlightsError,
+      firstDate: firstDate,
     ),
   );
 }
@@ -23,11 +25,13 @@ class RecordedClassDatePicker extends StatefulWidget {
   final DateTime initialDate;
   final Set<String> recordedDates;
   final String? highlightsError;
+  final DateTime? firstDate;
   const RecordedClassDatePicker({
     super.key,
     required this.initialDate,
     required this.recordedDates,
     this.highlightsError,
+    this.firstDate,
   });
   @override
   State<RecordedClassDatePicker> createState() =>
@@ -41,6 +45,9 @@ class _RecordedClassDatePickerState extends State<RecordedClassDatePicker> {
   void initState() {
     super.initState();
     selected = DateUtils.dateOnly(widget.initialDate);
+    if (widget.firstDate != null && selected.isBefore(widget.firstDate!)) {
+      selected = DateUtils.dateOnly(widget.firstDate!);
+    }
     month = DateTime(selected.year, selected.month);
   }
 
@@ -48,7 +55,7 @@ class _RecordedClassDatePickerState extends State<RecordedClassDatePicker> {
     final picked = await showDatePicker(
       context: context,
       initialDate: selected,
-      firstDate: DateTime(1900),
+      firstDate: widget.firstDate ?? DateTime(1900),
       lastDate: DateTime.now(),
       initialEntryMode: DatePickerEntryMode.inputOnly,
     );
@@ -95,7 +102,13 @@ class _RecordedClassDatePickerState extends State<RecordedClassDatePicker> {
                   children: [
                     IconButton(
                       tooltip: 'Previous month',
-                      onPressed: month.isAfter(DateTime(1900))
+                      onPressed:
+                          month.isAfter(
+                            DateTime(
+                              (widget.firstDate ?? DateTime(1900)).year,
+                              (widget.firstDate ?? DateTime(1900)).month,
+                            ),
+                          )
                           ? () => setState(
                               () =>
                                   month = DateTime(month.year, month.month - 1),
@@ -154,7 +167,12 @@ class _RecordedClassDatePickerState extends State<RecordedClassDatePicker> {
                       classDateKey(date),
                     );
                     final isSelected = DateUtils.isSameDay(date, selected);
-                    final enabled = !date.isAfter(today);
+                    final enabled =
+                        !date.isAfter(today) &&
+                        (widget.firstDate == null ||
+                            !date.isBefore(
+                              DateUtils.dateOnly(widget.firstDate!),
+                            ));
                     return Padding(
                       padding: EdgeInsets.zero,
                       child: Semantics(
